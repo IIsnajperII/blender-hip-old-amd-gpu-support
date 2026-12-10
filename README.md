@@ -87,3 +87,7 @@ Then delete this folder. Remove the ROCm packages with `apt` if nothing else use
 ## License
 
 Scripts and `hip_shim.c`: MIT, see [LICENSE](LICENSE). The files in `patches/` modify Cycles, which is licensed under Apache-2.0. Blender is a trademark of the Blender Foundation.
+
+## Note
+
+Tested to run cycles to run on my old Vega 56 machine, Can't grantee it will work on any other AMD GPU but if something doesn't work let me know and I will try to update the repo to fix it.
