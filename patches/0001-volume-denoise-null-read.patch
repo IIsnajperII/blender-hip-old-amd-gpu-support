@@ -1,0 +1,17 @@
+diff --git a/intern/cycles/kernel/film/denoising_passes.h b/intern/cycles/kernel/film/denoising_passes.h
+index a5b710fe..cf74560e 100644
+--- a/intern/cycles/kernel/film/denoising_passes.h
++++ b/intern/cycles/kernel/film/denoising_passes.h
+@@ -255,6 +255,12 @@ ccl_device_forceinline void film_write_denoising_features_surface_volume(
+     const ccl_private ShaderData *sd,
+     ccl_global float *ccl_restrict render_buffer)
+ {
++  /* Vega fix: denoising_feature_throughput is only allocated when denoising features are
++   * enabled. Without this guard it is read through a null pointer (GPU memory access fault). */
++  if (!(INTEGRATOR_STATE(state, path, flag) & PATH_RAY_DENOISING_FEATURES)) {
++    return;
++  }
++
+   ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
+ 
+   const bool follow_reflections = (kernel_data.film.denoising_pass_options_flag &

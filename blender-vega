@@ -1,0 +1,29 @@
+#!/bin/bash
+# Run Blender with the Vega HIP wrapper, after checking setup is complete.
+# Usage: blender-vega [any normal blender arguments, e.g. a .blend file]
+#        blender-vega --debug-cycles    (verbose Cycles log if HIP fails)
+
+VEGA_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+
+problems=()
+if [ -f "$VEGA_DIR/installed.conf" ]; then
+  # shellcheck source=/dev/null
+  . "$VEGA_DIR/installed.conf"
+  KERNEL=$BLENDER_DIR/${BLENDER_VERSION%.*}/scripts/addons_core/cycles/lib/kernel_$ARCH.fatbin.zst
+  [ -x "$BLENDER_DIR/blender" ]          || problems+=("Blender not found at $BLENDER_DIR")
+  [ -f "$VEGA_DIR/lib/libamdhip64.so" ]  || problems+=("HIP wrapper not built")
+  [ -f "$KERNEL" ]                       || problems+=("GPU kernel missing ($KERNEL)")
+else
+  problems+=("setup.sh has not been run yet")
+fi
+[ -r /dev/kfd ] && [ -w /dev/kfd ] || problems+=("No access to /dev/kfd: log out/in after setup, or you're not in the 'render' group")
+
+if [ ${#problems[@]} -gt 0 ]; then
+  msg="Vega setup incomplete:"$'\n'$(printf ' - %s\n' "${problems[@]}")$'\n'"Run: $VEGA_DIR/setup.sh"
+  echo "$msg" >&2
+  [ -t 2 ] || notify-send "Blender (Vega GPU)" "$msg" 2>/dev/null
+  exit 1
+fi
+
+export LD_LIBRARY_PATH="$VEGA_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$BLENDER_DIR/blender" "$@"

@@ -1,0 +1,4 @@
+lib/
+installed.conf
+*.fatbin
+*.fatbin.zst
