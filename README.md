@@ -13,7 +13,7 @@ If Blender 4.3 or newer shows **no HIP device** for your AMD card, or says *"HIP
 | Family | Examples | Status |
 |---|---|---|
 | Vega | RX Vega 56 |  Tested |
-| Vega | RX Vega 64, Vega FE, Radeon VII, Ryzen 2000G–5000G APUs, Instinct MI25/50/60/100/200 | 🔧 Should work (kernel builds, untested) |
+| Vega | RX Vega 64, Vega FE, Radeon VII, Ryzen 2000G–5000G APUs, Instinct MI25/50/60/100/200 |  Should work (kernel builds, untested) |
 | Polaris / Fiji | RX 460–590, R9 Fury / Nano |  Experimental |
 | RDNA without an official kernel | Steam Deck, BC-250 |  Should work |
 | RDNA, officially supported | RX 5000 / 6000 / 7000 / 9000 |  Works with official Blender already |
