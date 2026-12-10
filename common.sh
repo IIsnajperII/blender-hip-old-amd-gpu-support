@@ -1,4 +1,4 @@
-# Shared helpers for setup.sh and blender-vega (sourced, not run).
+# Shared helpers for setup.sh and blender-amd (sourced, not run).
 
 # Print the architecture (e.g. gfx900, gfx1030) of every AMD GPU, one per line.
 # Read from the amdgpu kernel driver, so it works before ROCm is installed.
@@ -19,10 +19,22 @@ arch_major() {
   if [ ${#n} -le 3 ]; then echo "${n:0:1}"; else echo "${n:0:2}"; fi
 }
 
+# Why an arch can't be supported (empty output = no known blocker).
+arch_unsupported_reason() {
+  case "$1" in
+    gfx6*|gfx7*)       echo "GCN 1/2 GPUs are not supported by ROCm" ;;
+    gfx802|gfx805)     echo "the Cycles kernel exceeds this chip's register limit (fails to compile)" ;;
+    gfx1037)           echo "not a target known to the ROCm compiler" ;;
+  esac
+}
+
 # Human-readable family for messages.
 arch_family() {
   case "$1" in
-    gfx80*)            echo "GCN 3/4 (Polaris, Fiji, Tonga) - experimental" ;;
+    gfx6*|gfx7*)       echo "GCN 1/2 (HD 7000, R7/R9 200/300)" ;;
+    gfx801)            echo "Carrizo APU - experimental" ;;
+    gfx802|gfx805)     echo "Tonga / Iceland" ;;
+    gfx803)            echo "Polaris / Fiji - experimental" ;;
     gfx900|gfx901)     echo "Vega 56/64" ;;
     gfx902|gfx903|gfx909|gfx90c) echo "Vega APU" ;;
     gfx904|gfx905)     echo "Vega 12/20" ;;

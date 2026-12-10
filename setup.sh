@@ -1,6 +1,7 @@
 #!/bin/bash
-# vega-cycles-hip: Cycles GPU (HIP) rendering on AMD GPUs that official Blender 4.3+
-# no longer supports (Vega, and experimentally Polaris), on Linux.
+# blender-hip-old-amd-gpu-support: Cycles GPU (HIP) rendering on AMD GPUs that official
+# Blender 4.3+ no longer supports (Vega, and experimentally Polaris), on Linux.
+# See SUPPORTED_GPUS.md for the list of cards.
 #
 # Fully automatic:
 #   1. Detects your AMD GPU(s) from the kernel driver
@@ -21,7 +22,7 @@
 set -euo pipefail
 
 BLENDER_VERSION=${BLENDER_VERSION:-5.3.1}
-VEGA_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 APPS_DIR=${APPS_DIR:-$HOME/apps}
 SRC_ROOT=${SRC_ROOT:-$HOME/build}
 BLENDER_DIR=$APPS_DIR/blender-$BLENDER_VERSION-linux-x64
@@ -30,10 +31,11 @@ SERIES=${BLENDER_VERSION%.*}               # 5.3.1 -> 5.3
 TARBALL_NAME=blender-$BLENDER_VERSION-linux-x64.tar.xz
 RELEASE_URL=https://download.blender.org/release/Blender$SERIES
 HIPCC=/opt/rocm/bin/hipcc
-MARKER_EXT=vega-cycles-hip                 # marks kernels this script built
+MARKER_EXT=blender-hip-old-amd             # marks kernels this script built
+LEGACY_MARKER_EXT=vega-cycles-hip          # marker used by older versions of this script
 
 # shellcheck source=common.sh
-. "$VEGA_DIR/common.sh"
+. "$ROOT_DIR/common.sh"
 
 step() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33mWARNING: %s\033[0m\n' "$*" >&2; }
@@ -81,14 +83,23 @@ KERNEL_LIB=$BLENDER_DIR/$SERIES/scripts/addons_core/cycles/lib
 step "3/9 Working out what each GPU needs"
 BUILD_ARCHS=()
 USE_SHIM=0
+USABLE=0
 for a in "${ARCHS[@]}"; do
   major=$(arch_major "$a")
   kernel=$KERNEL_LIB/kernel_$a.fatbin.zst
-  if [ "$major" -ge 10 ] && [ -f "$kernel" ] && [ ! -f "$kernel.$MARKER_EXT" ]; then
+  reason=$(arch_unsupported_reason "$a")
+  if [ -n "$reason" ]; then
+    warn "$a ($(arch_family "$a")) is not supported: $reason. Skipping it."
+    continue
+  fi
+  if [ "$major" -ge 10 ] && [ -f "$kernel" ] && [ ! -f "$kernel.$MARKER_EXT" ] \
+     && [ ! -f "$kernel.$LEGACY_MARKER_EXT" ]; then
     echo "$a: officially supported by Blender $BLENDER_VERSION - nothing to build"
+    USABLE=$((USABLE + 1))
     continue
   fi
   BUILD_ARCHS+=("$a")
+  USABLE=$((USABLE + 1))
   if [ "$major" -lt 10 ]; then
     USE_SHIM=1
     echo "$a: needs a kernel and the compute-capability wrapper"
@@ -98,6 +109,8 @@ for a in "${ARCHS[@]}"; do
   [ "$major" -ge 9 ] || warn "$a is experimental and untested. Polaris/GCN3 also needs PCIe atomics
 (CPU and motherboard support) for ROCm to work."
 done
+
+[ "$USABLE" -gt 0 ] || die "None of your GPUs can be supported. See SUPPORTED_GPUS.md."
 
 step "4/9 Installing ROCm packages"
 PKGS=(hip-runtime-amd)
@@ -143,7 +156,7 @@ if [ ${#BUILD_ARCHS[@]} -gt 0 ]; then
   fi
   CYCLES_SRC=$SRC_DIR/intern/cycles
 
-  for p in "$VEGA_DIR"/patches/*.patch; do
+  for p in "$ROOT_DIR"/patches/*.patch; do
     [ -f "$p" ] || continue
     if git -C "$SRC_DIR" apply --reverse --check "$p" 2>/dev/null; then
       echo "patch already applied: $(basename "$p")"
@@ -171,15 +184,15 @@ if [ "$USE_SHIM" -eq 1 ]; then
 
   HIP_SO=$(ls /opt/rocm/lib/libamdhip64.so.[0-9]* 2>/dev/null | grep -E '\.so\.[0-9]+$' | head -1)
   [ -n "$HIP_SO" ] || die "libamdhip64 runtime not found in /opt/rocm/lib."
-  mkdir -p "$VEGA_DIR/lib"
+  mkdir -p "$ROOT_DIR/lib"
   gcc -O2 -shared -fPIC -DHIP_ATTR_COMPUTE_CAPABILITY_MAJOR="$ATTR" \
-      "$VEGA_DIR/vega_shim.c" -o "$VEGA_DIR/lib/libamdhip64.so" \
+      "$ROOT_DIR/hip_shim.c" -o "$ROOT_DIR/lib/libamdhip64.so" \
       -Wl,--no-as-needed -L/opt/rocm/lib -l:"$(basename "$HIP_SO")" \
       -Wl,-rpath,/opt/rocm/lib -ldl
-  echo "built $VEGA_DIR/lib/libamdhip64.so -> $(basename "$HIP_SO")"
+  echo "built $ROOT_DIR/lib/libamdhip64.so -> $(basename "$HIP_SO")"
 else
   step "7/9 HIP wrapper: not needed"
-  rm -rf "$VEGA_DIR/lib"
+  rm -rf "$ROOT_DIR/lib"
 fi
 
 if [ ${#BUILD_ARCHS[@]} -gt 0 ]; then
@@ -202,6 +215,7 @@ if [ ${#BUILD_ARCHS[@]} -gt 0 ]; then
     if wait "${pids[$i]}"; then
       zstd -q -f -19 "$BUILD_TMP/kernel_$a.fatbin" -o "$KERNEL_LIB/kernel_$a.fatbin.zst"
       : > "$KERNEL_LIB/kernel_$a.fatbin.zst.$MARKER_EXT"
+      rm -f "$KERNEL_LIB/kernel_$a.fatbin.zst.$LEGACY_MARKER_EXT"
       echo "installed kernel_$a.fatbin.zst"
     else
       cat "$BUILD_TMP/$a.log" >&2
@@ -219,16 +233,16 @@ step "9/9 Saving configuration and adding app menu entry"
   printf 'ARCHS="%s"\n' "${ARCHS[*]}"
   printf 'BUILT_ARCHS="%s"\n' "${BUILD_ARCHS[*]}"
   printf 'USE_SHIM=%s\n' "$USE_SHIM"
-} > "$VEGA_DIR/installed.conf"
+} > "$ROOT_DIR/installed.conf"
 
 mkdir -p "$HOME/.local/share/applications"
-rm -f "$HOME/.local/share/applications/blender-vega.desktop"    # old name
+rm -f "$HOME/.local/share/applications/blender-amd.desktop"    # old name
 cat > "$HOME/.local/share/applications/blender-amd-gpu.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Blender $BLENDER_VERSION (AMD GPU)
 Comment=Blender with Cycles HIP rendering on your AMD GPU
-Exec=$VEGA_DIR/blender-vega %f
+Exec=$ROOT_DIR/blender-amd %f
 Icon=$BLENDER_DIR/blender.svg
 Terminal=false
 Categories=Graphics;3DGraphics;
@@ -241,7 +255,7 @@ step "Setup complete"
 if [ "$NEED_RELOGIN" -eq 1 ]; then
   echo "You were added to the render/video groups: LOG OUT AND BACK IN (or reboot) first."
 fi
-echo "Test it:         $VEGA_DIR/test.sh"
-echo "Start Blender:   $VEGA_DIR/blender-vega   (or 'Blender (AMD GPU)' in the app menu)"
+echo "Test it:         $ROOT_DIR/test.sh"
+echo "Start Blender:   $ROOT_DIR/blender-amd   (or 'Blender (AMD GPU)' in the app menu)"
 echo "Then: Preferences > System > Cycles Render Devices > HIP > tick the GPU,"
 echo "      and set Render Properties > Device to GPU Compute."

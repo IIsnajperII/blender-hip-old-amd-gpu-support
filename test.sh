@@ -2,15 +2,15 @@
 # Self-test: renders a solid cube and a volume cube on the GPU, and the volume on the CPU,
 # then checks the GPU and CPU volume images match.
 set -u
-VEGA_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+ROOT_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 OUT=$(mktemp -d)
 fail=0
 
 run() {  # name device material
   local log=$OUT/$1.log
   printf '%-14s' "$1"
-  if timeout 600 "$VEGA_DIR/blender-vega" -b --factory-startup \
-       -P "$VEGA_DIR/tests/render_test.py" -- "$2" "$3" "$OUT/$1.png" >"$log" 2>&1 \
+  if timeout 600 "$ROOT_DIR/blender-amd" -b --factory-startup \
+       -P "$ROOT_DIR/tests/render_test.py" -- "$2" "$3" "$OUT/$1.png" >"$log" 2>&1 \
      && grep -q RENDER_OK "$log"; then
     echo "ok"
   else
@@ -27,7 +27,7 @@ run cpu_volume CPU volume
 if [ $fail -eq 0 ]; then
   printf '%-14s' "gpu_vs_cpu"
   # Mean absolute difference of the two volume renders (0-255 scale), using Blender's Python.
-  DIFF=$("$VEGA_DIR/blender-vega" -b --factory-startup --python-expr "
+  DIFF=$("$ROOT_DIR/blender-amd" -b --factory-startup --python-expr "
 import bpy
 a = bpy.data.images.load('$OUT/gpu_volume.png').pixels[:]
 b = bpy.data.images.load('$OUT/cpu_volume.png').pixels[:]

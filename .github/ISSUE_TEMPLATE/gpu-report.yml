@@ -1,0 +1,41 @@
+name: GPU report
+description: Report whether Cycles GPU rendering works on your AMD card
+title: "GPU report: <card name> (<gfx arch>)"
+labels: ["gpu-report"]
+body:
+  - type: input
+    id: card
+    attributes:
+      label: GPU
+      description: Card name and architecture (setup.sh prints it, e.g. "RX 580 (gfx803)")
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works (test.sh passes and real scenes render)
+        - Partly works (some scenes crash or look wrong)
+        - Does not work
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Blender / ROCm / OS versions
+      description: e.g. "Blender 5.3.1, ROCm 6.4.4, Ubuntu 24.04"
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: Output of ./test.sh
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Scenes that fail, speed compared to CPU, terminal errors, `journalctl -k | grep amdgpu` output if it crashes.
